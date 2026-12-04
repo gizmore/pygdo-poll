@@ -1,3 +1,19 @@
+.sidebar .gdt-bar > li > a[data-poll-sidebar-item] {
+    padding-inline-start: 1.5rem;
+    font-size: .9em;
+}
+
+.sidebar .gdt-bar > li > a[data-poll-sidebar-item] > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sidebar .gdt-bar > li > a[data-poll-sidebar-item] .gdt-icon {
+    margin-inline-end: .35rem;
+}
+
 .poll-outcome progress {
     display: block;
     width: min(100%, 16rem);

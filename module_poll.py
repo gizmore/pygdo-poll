@@ -1,11 +1,8 @@
-from functools import lru_cache
-
 from gdo.base.Application import Application
-from gdo.base.Cache import gdo_redis_cached, gdo_lru_cache
+from gdo.base.Cache import gdo_lru_cache
 from gdo.base.GDO_Module import GDO_Module
 from gdo.base.GDT import GDT
 from gdo.core.GDT_Bool import GDT_Bool
-from gdo.core.GDT_Container import GDT_Container
 from gdo.core.GDT_UInt import GDT_UInt
 from gdo.date.GDT_Duration import GDT_Duration
 from gdo.date.Time import Time
@@ -128,20 +125,18 @@ class module_poll(GDO_Module):
 
     def add_sidebar_polls(self, page):
         page._right_bar.add_field(GDT_Link().href(self.href('polls')).text('polls').icon('vote'))
-        polls = self.get_sidebar_polls()
-        page._right_bar.add_field(polls)
+        for poll_id, title in self.get_sidebar_polls():
+            page._right_bar.add_field(
+                GDT_Link().href(self.href('show', f'&poll={poll_id}'))
+                .text_raw(title).icon('arrow_right')
+                .attr('title', title).attr('data-poll-sidebar-item', '1'))
 
     @gdo_lru_cache
-    def get_sidebar_polls(self) -> GDT:
-        cont = GDT_Container().vertical()
+    def get_sidebar_polls(self) -> tuple[tuple[str, str], ...]:
         cut = Time.get_date(Application.TIME - self.cfg_max_age_side_polls())
         result = (GDO_Poll.table().select().
                   order('poll_created DESC').
                   limit(self.cfg_max_side_polls()).
                   where(f"poll_created >= '{cut}'").
                   nocache().exec())
-        for poll in result:
-            cont.add_field(
-                GDT_Link().href(self.href('show', f"&poll={poll.get_id()}")).
-                text('poll_sidebar_title', (poll.gdo_val('poll_title'),)))
-        return cont
+        return tuple((poll.get_id(), poll.gdo_val('poll_title')) for poll in result)
