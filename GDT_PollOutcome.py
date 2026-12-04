@@ -12,6 +12,10 @@ from gdo.poll.GDO_Poll import GDO_Poll
 class GDT_PollOutcome(GDT_Bool):
     _poll: GDO_Poll
 
+    def is_orderable(self) -> bool:
+        # This is rendered from choices and votes, not selected as a column.
+        return False
+
     def gdo(self, gdo: 'GDO') -> Self:
         self._poll = self._gdo = gdo
         return self

@@ -15,6 +15,7 @@ from gdo.date.Time import Time
 from gdo.date.GDT_Duration import GDT_Duration
 from gdo.poll.GDO_Poll import GDO_Poll
 from gdo.poll.GDT_PollOutcome import GDT_PollOutcome
+from gdo.table.GDT_Order import GDT_Order
 from gdo.table.MethodQueryTable import MethodQueryTable
 from gdo.ui.GDT_Link import GDT_Link
 from gdo.ui.GDT_Menu import GDT_Menu
@@ -38,6 +39,20 @@ class polls(MethodQueryTable):
             t.column('poll_created'),
             t.column('poll_expires').copy_as().date_format(Time.FMT_LONG),
         ]
+
+    def table_order_field(self) -> GDT_Order:
+        field = super().table_order_field()
+        allowed = {header.get_name() for header in self._table_headers() if header.is_orderable()}
+        orders = []
+        for value in field.get_val() or []:
+            parts = value.split()
+            if not parts or parts[0] not in allowed:
+                continue
+            if len(parts) == 1:
+                orders.append(parts[0])
+            elif len(parts) == 2 and parts[1].upper() in ('ASC', 'DESC'):
+                orders.append(f'{parts[0]} {parts[1].upper()}')
+        return field.val(orders or [self.gdo_order_default()])
     
     def gdo_execute(self) -> GDT:
         return GDT_Container().vertical().add_fields(
