@@ -13,6 +13,7 @@ from gdo.core.GDO_Permission import GDO_Permission
 from gdo.core.GDO_User import GDO_User
 from gdo.core.GDT_Bool import GDT_Bool
 from gdo.core.GDT_Object import GDT_Object
+from gdo.date.Time import Time
 from gdo.poll.GDO_Poll import GDO_Poll
 
 
@@ -45,39 +46,49 @@ class announce(Method):
         return self.param_value('id')
 
     @staticmethod
-    def announcement_html(language, title, choices, example, server, channel=None):
+    def announcement_html(language, title, detail, example, server, channel=None, *, reminder=False):
+        key = 'msg_poll_reminder' if reminder else 'msg_poll_announce'
         with Trans.message_context(server, channel):
-            template = Trans.tiso2(language, 'msg_poll_announce').replace('$t$', escape(Trans.TRIGGER.get(), quote=False))
+            template = Trans.tiso2(language, key).replace('$t$', escape(Trans.TRIGGER.get(), quote=False))
             template = Trans.replace_output(template, Mode.render_html)
         # Interpret the translation's markup, not markup in poll titles or choices.
-        return template % tuple(escape(text, quote=False) for text in (title, choices, example))
+        return template % tuple(escape(text, quote=False) for text in (title, detail, example))
 
     async def gdo_execute(self) -> GDT:
         if Application.IS_DOG or Application.is_unit_test():
             poll = self.get_poll()
-            choices = poll.get_choices()
+            expires = poll.gdo_val('poll_expires')
+            reminder = bool(expires and poll.gdo_val('poll_broadcasted'))
+            if reminder:
+                remaining = poll.utc_timestamp(expires) - Application.TIME
+                if remaining <= 0 or poll.gdo_val('poll_closed'):
+                    return self.empty()
+            else:
+                choices = poll.get_choices()
 
             @cache
             def content(language):
                 with Trans(language):
-                    return poll.render_title(), ', '.join(
+                    detail = Time.human_duration(remaining, with_millis=False) if reminder else ', '.join(
                         f'{i}) {choice.render_title()}' for i, choice in enumerate(choices, 1))
+                    return poll.render_title(), detail
 
             example = '<choice_id> [<choice_id> ...]' if poll.is_multiple_choice() else '<choice_id>'
             for channel in GDO_Channel.with_setting(self, 'subscribed', '1', '1'):
                 try:
                     language = channel.get_lang_iso()
-                    title, answers = content(language)
-                    text = self.announcement_html(language, title, answers, example, channel.get_server(), channel)
+                    title, detail = content(language)
+                    text = self.announcement_html(language, title, detail, example, channel.get_server(),
+                                                  channel, reminder=reminder)
                     await channel.send(text, Mode.render_html)
                 except Exception as error:
                     Logger.error(f'Poll announcement channel delivery failed ({type(error).__name__}).')
             for user in GDO_User.table().with_settings_result([('msg_polls', '=', '1')]):
                 try:
                     language = user.get_lang_iso()
-                    title, answers = content(language)
+                    title, detail = content(language)
                     server = user.get_server()
-                    text = self.announcement_html(language, title, answers, example, server)
+                    text = self.announcement_html(language, title, detail, example, server, reminder=reminder)
                     message = Message(text, Mode.render_html).env_user(user, True).env_server(server).env_channel(None)
                     await server.get_connector().send_to_user(message.result(text, Mode.render_html))
                 except Exception as error:

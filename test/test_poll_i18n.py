@@ -71,6 +71,15 @@ class PollI18nWritesTest(TestCase):
             self.assertEqual('Yes', choice.render_title())
             self.assertEqual('Ja', choice.render_title())
 
+    def test_description_keeps_line_breaks_and_escapes_markup(self):
+        poll = GDO_Poll().vals({'poll_descr': 'Original\nSecond line'})
+        with patch.object(poll, 'translations', return_value={'poll_descr': 'Frage <3\nZweite Zeile'}):
+            self.assertEqual('Frage &lt;3<br>\nZweite Zeile', poll.render_descr())
+            self.assertEqual('Frage &lt;3<br>\nZweite Zeile', poll.render_descr(Mode.render_mail))
+            self.assertEqual('Frage <3\nZweite Zeile', poll.render_descr(Mode.render_txt))
+        with patch.object(poll, 'translations', return_value={}):
+            self.assertEqual('Original<br>\nSecond line', poll.render_descr())
+
     def test_stale_field_does_not_replace_current_translation(self):
         source = {'poll_title': 'Old', 'poll_descr': 'Still current'}
         row = Mock()

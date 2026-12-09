@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from gdo.base.GDT import GDT
 from gdo.base.GDO import GDO
 from gdo.base.Render import Mode
+from gdo.base.Util import html
 from gdo.core.GDT_AutoInc import GDT_AutoInc
 from gdo.core.GDT_Bool import GDT_Bool
 from gdo.core.GDT_Creator import GDT_Creator
@@ -62,8 +63,11 @@ class GDO_Poll(PollI18n, GDO):
     def render_title(self) -> str:
         return self.translated('poll_title')
 
-    def render_descr(self, mode: Mode=Mode.render_html) -> str:
-        return self.get_descr_column().copy_as().val(self.translated('poll_descr')).render(mode)
+    def render_descr(self, mode: Mode=Mode.render_html, *, translations=None) -> str:
+        text = self.translated('poll_descr', translations=translations) or ''
+        if mode.is_html():
+            return '<br>\n'.join(html(line, mode) for line in text.splitlines())
+        return text
 
     def get_choices(self) -> list['GDO_PollChoice']:
         from gdo.poll.GDO_PollChoice import GDO_PollChoice
@@ -102,17 +106,18 @@ class GDO_Poll(PollI18n, GDO):
         return not self.is_closed() and (not starts or self.utc_timestamp(starts) <= Application.TIME)
 
     def get_card(self):
+        from gdo.message.GDT_HTML import GDT_HTML
         from gdo.poll.GDT_PollOutcome import GDT_PollOutcome
         from gdo.base.util.href import href
         from gdo.ui.GDT_Link import GDT_Link
         card = GDT_Card().gdo(self)
         card.creator_header()
         texts = self.translations()
-        card.get_content().add_fields(
-            *(self.column(field).copy_as().val(self.translated(field, translations=texts))
-              for field in self.I18N_FIELDS),
-            GDT_PollOutcome('poll_outcome').label('outcome').gdo(self),
-        )
+        card.get_content().add_field(self.column('poll_title').copy_as().val(
+            self.translated('poll_title', translations=texts)))
+        if description := self.render_descr(translations=texts):
+            card.get_content().add_field(GDT_HTML().html(f'<p>{description}</p>'))
+        card.get_content().add_field(GDT_PollOutcome('poll_outcome').label('outcome').gdo(self))
         card.get_footer().add_field(
             GDT_Link().href(href('poll', 'vote', f'&poll={self.get_id()}')).text('mt_poll_vote'))
         return card

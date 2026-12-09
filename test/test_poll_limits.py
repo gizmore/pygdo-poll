@@ -72,6 +72,7 @@ class PollLimitTest(unittest.IsolatedAsyncioTestCase):
             await method.form_submitted()
         self.assertEqual('2', model.blank.call_args.args[0]['poll_min_answers'])
         self.assertEqual('3', model.blank.call_args.args[0]['poll_max_answers'])
+        self.assertEqual('Details', model.blank.call_args.args[0]['poll_descr'])
         self.assertEqual('2h', model.blank.call_args.args[0]['poll_remind'])
         self.assertIsNotNone(model.blank.call_args.args[0]['poll_starts'])
         self.assertIsNotNone(model.blank.call_args.args[0]['poll_expires'])
@@ -228,6 +229,23 @@ class PollLimitTest(unittest.IsolatedAsyncioTestCase):
                 reminder = next(field for field in form.add_fields.call_args.args if field.get_name() == 'poll_remind')
                 self.assertEqual(staff, reminder.is_writable())
                 self.assertEqual(expected, method.init_parameter(reminder).get_val())
+
+    def test_description_is_an_editable_multiline_form_parameter(self):
+        from gdo.base.ParseArgs import ParseArgs
+        from gdo.core.GDT_Text import GDT_Text
+        from gdo.form.MethodForm import MethodForm
+
+        method = create.__new__(create)
+        method._parameters = {}
+        method._raw_args = ParseArgs().add_post_vars({'question': ['Line one\nLine two']})
+        form = MagicMock()
+        with patch('gdo.poll.method.create.module_poll'), patch.object(MethodForm, 'gdo_create_form'):
+            method.gdo_create_form(form)
+        description = next(field for field in form.add_fields.call_args.args if field.get_name() == 'question')
+        self.assertIsInstance(description, GDT_Text)
+        self.assertTrue(description.is_writable())
+        method.init_parameter(description)
+        self.assertEqual('Line one\nLine two', method.param_val('question'))
 
     def test_outcomes_render_html_and_text_for_connectors(self):
         from gdo.poll.GDT_PollOutcome import GDT_PollOutcome

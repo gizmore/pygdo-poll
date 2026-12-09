@@ -1,5 +1,6 @@
 from gdo.base.Application import Application
 from gdo.base.GDT import GDT
+from gdo.base.Render import Mode
 from gdo.base.Trans import t
 from gdo.core.GDT_Object import GDT_Object
 from gdo.form.GDT_Form import GDT_Form
@@ -36,8 +37,8 @@ class vote(MethodForm):
     def gdo_create_form(self, form: GDT_Form) -> None:
         poll = self.get_poll()
         texts = poll.translations()
-        form.title('%s', (poll.translated('poll_title', translations=texts),))
-        form.text('%s', (poll.translated('poll_descr', translations=texts) or '',))
+        form.title_raw(poll.translated('poll_title', translations=texts))
+        form.text('%s', (poll.render_descr(Mode.render_html, translations=texts),))
         form.href(self.href(f"&poll={poll.get_id()}"))
         for i, choice in enumerate(poll.get_choices(), 1):
             form.add_field(GDT_PollChoice(f"pc{i}").label('choice', (i, choice.render_title())))

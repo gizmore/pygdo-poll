@@ -5,11 +5,11 @@ from gdo.base.Util import module_enabled
 from gdo.base.util.href import href
 from gdo.core.GDT_Repeat import GDT_Repeat
 from gdo.core.GDT_String import GDT_String
+from gdo.core.GDT_Text import GDT_Text
 from gdo.core.GDT_UInt import GDT_UInt
 from gdo.form.GDT_Form import GDT_Form
 from gdo.form.GDT_Submit import GDT_Submit
 from gdo.form.MethodForm import MethodForm
-from gdo.message.GDT_Message import GDT_Message
 from gdo.net.GDT_Redirect import GDT_Redirect
 from gdo.poll.module_poll import module_poll
 from gdo.ui.GDT_Title import GDT_Title
@@ -50,7 +50,7 @@ class create(MethodForm):
         reminder.attr('title', reminder.render_tooltip())
         form.add_fields(
             GDT_Title('title').not_null(),
-            GDT_Message('question'),
+            GDT_Text('question').label('description'),
             GDT_UInt('duration_days').initial('1').not_null().min(1).max(365),
             reminder,
             GDT_UInt('min_answers').initial('1').not_null().min(1).max(10),
