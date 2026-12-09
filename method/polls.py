@@ -63,7 +63,10 @@ class polls(MethodQueryTable):
         )
 
     def render_gdo(self, gdo: GDO, mode: Mode) -> Any:
-        return f"{gdo.get_id()}-{gdo.gdo_val('poll_title')}"
+        return f"{gdo.get_id()}-{gdo.render_title()}"
+
+    def render_poll_title(self, field: GDT, poll: GDO_Poll) -> str:
+        return escape(poll.render_title())
 
     def render_poll_expires(self, field: GDT, poll: GDO_Poll) -> str:
         if poll.is_closed():

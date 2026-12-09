@@ -35,11 +35,12 @@ class vote(MethodForm):
 
     def gdo_create_form(self, form: GDT_Form) -> None:
         poll = self.get_poll()
-        form.title('%s', (poll.gdo_value('poll_title'),))
-        form.text('%s', (poll.gdo_value('poll_descr'),))
+        texts = poll.translations()
+        form.title('%s', (poll.translated('poll_title', translations=texts),))
+        form.text('%s', (poll.translated('poll_descr', translations=texts) or '',))
         form.href(self.href(f"&poll={poll.get_id()}"))
         for i, choice in enumerate(poll.get_choices(), 1):
-            form.add_field(GDT_PollChoice(f"pc{i}").label('choice', (i, choice.gdo_value('pc_text'))))
+            form.add_field(GDT_PollChoice(f"pc{i}").label('choice', (i, choice.render_title())))
         super().gdo_create_form(form)
 
     async def form_submitted(self):

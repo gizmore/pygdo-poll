@@ -33,8 +33,9 @@ class vote_cli(vote):
 
     def gdo_create_form(self, form: GDT_Form) -> None:
         poll = self.get_poll()
-        form.title('%s', (poll.gdo_value('poll_title'),))
-        form.text('%s', (poll.gdo_value('poll_descr'),))
+        texts = poll.translations()
+        form.title('%s', (poll.translated('poll_title', translations=texts),))
+        form.text('%s', (poll.translated('poll_descr', translations=texts) or '',))
         form.href(self.href(f"&poll={poll.get_id()}"))
         choices = poll.get_choices()
         form.add_field(GDT_Repeat(GDT_UInt('choose').min(1).max(len(choices))).min(poll.get_min_choices()).max(poll.get_max_choices()))

@@ -1,5 +1,6 @@
 from gdo.base.IPC import IPC
 from gdo.base.Application import Application
+from gdo.base.GDT import GDT
 from gdo.base.Util import module_enabled
 from gdo.base.util.href import href
 from gdo.core.GDT_Repeat import GDT_Repeat
@@ -33,12 +34,25 @@ class create(MethodForm):
     def gdo_transactional(self) -> bool:
         return True
 
+    def can_set_reminder(self) -> bool:
+        user = getattr(self, '_env_user', None)
+        return user is not None and user.is_staff()
+
+    def init_parameter(self, gdt: GDT) -> GDT:
+        gdt = super().init_parameter(gdt)
+        if gdt.get_name() == 'poll_remind' and not self.can_set_reminder():
+            gdt.val(gdt.get_initial())
+        return gdt
+
     def gdo_create_form(self, form: GDT_Form) -> None:
         form.text('poll_price_per_day', (module_poll.instance().get_config_value('poll_credits_per_day'),))
+        reminder = GDO_Poll.reminder_field().writable(self.can_set_reminder())
+        reminder.attr('title', reminder.render_tooltip())
         form.add_fields(
             GDT_Title('title').not_null(),
             GDT_Message('question'),
             GDT_UInt('duration_days').initial('1').not_null().min(1).max(365),
+            reminder,
             GDT_UInt('min_answers').initial('1').not_null().min(1).max(10),
             GDT_UInt('max_answers').initial('1').not_null().min(1).max(10),
             GDT_Repeat(GDT_String('choices')).min(2).max(10).not_null(),
@@ -80,7 +94,7 @@ class create(MethodForm):
                 return self.err('err_poll_insufficient_credits', (price,))
             self._env_user._vals.pop('credits', None)
             self._credits_charged = True
-        poll = GDO_Poll.blank({
+        values = {
             'poll_title': self.param_val('title'),
             'poll_descr': self.param_val('question'),
             'poll_min_answers': self.param_val('min_answers'),
@@ -88,7 +102,10 @@ class create(MethodForm):
             'poll_end_pending': '1',
             'poll_starts': Time.get_date(starts),
             'poll_expires': Time.get_date(starts + days * Time.ONE_DAY),
-        }).insert()
+        }
+        if self.can_set_reminder():
+            values['poll_remind'] = self.param_val('poll_remind')
+        poll = GDO_Poll.blank(values).insert()
         for choice in choices:
             GDO_PollChoice.blank({
                 'pc_poll': poll.get_id(),
@@ -99,7 +116,7 @@ class create(MethodForm):
         # await Application.EVENTS.publish('poll.created', poll)
         self.poll = poll
         self._announce_now = starts <= Application.TIME
-        module_poll.instance().get_sidebar_polls.cache_clear()
+        module_poll.instance().invalidate_sidebar()
         target = 'vote' if self._announce_now else 'show'
         return GDT_Redirect().href(href('poll', target, f'&poll={poll.get_id()}')).text('You get redirected...')
 

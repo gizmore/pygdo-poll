@@ -37,5 +37,5 @@ class PollEndTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual('ended', await method.gdo_execute())
         db.return_value.select.assert_called_once()
         poll.save_val.assert_called_once_with('poll_closed', '2026-11-20 18:00:00')
-        module.instance.return_value.get_sidebar_polls.cache_clear.assert_called_once()
+        module.instance.return_value.invalidate_sidebar.assert_called_once()
         method.reply.assert_called_once_with('msg_poll_ended', ('Current',))

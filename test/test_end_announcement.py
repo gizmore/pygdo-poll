@@ -49,7 +49,9 @@ class EndAnnouncementTest(unittest.IsolatedAsyncioTestCase):
             await method.gdo_execute()
         channels[1].send_text.assert_awaited_once_with('msg_poll_end_announce', ('Question', 'Yes: 3'))
         self.assertNotIn('secret token', str(log.call_args_list))
-        mailer.return_value.mail_results.assert_called_once_with(poll, 'Yes: 3')
+        sent_poll, localized = mailer.return_value.mail_results.call_args.args
+        self.assertIs(poll, sent_poll)
+        self.assertEqual(('Question', 'Yes: 3'), localized('en'))
 
     def test_new_poll_mail_failure_does_not_skip_other_users(self):
         sender = mail.__new__(mail)

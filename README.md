@@ -16,11 +16,12 @@ zero; when nonzero, creation requires `payment_credits` and atomically debits
 duration × daily price in the creation transaction. Polls are scheduled in
 order, so a queued poll starts after the previous open poll expires. An old
 open poll without an expiry needs to be closed or scheduled before another
-poll can be queued. A Dog timer checks every 10 seconds and broadcasts active,
-not-yet-announced polls; a failed call is retried on a later tick. If the Dog
-is down for an entire poll, that expired poll is not announced. Email
-announcements also wait until the start. Restart Dog and migrate the module
-schema when deploying the new fields.
+poll can be queued. A Dog timer checks every 10 seconds, announces the active
+poll, and repeats the chat announcement at the poll's `poll_remind` interval
+(default `4h`, minimum `1m`, editable by staff only). A failed call is retried
+on a later tick. If the Dog is down for an entire poll, that expired poll is not announced. Email
+announcements wait until the start and are not repeated. Migrate the module
+schema and restart Dog when deploying the new fields.
 
 HTTP users vote on a specific poll; text users vote on the active poll with
 `$poll <choice> [<choice>...]` (or `$pv`), using spaces for multiple choices.
@@ -38,6 +39,12 @@ poll announcement subscriptions; result mail uses the same email settings as
 new poll mail. Migrate the schema to add `poll_end_pending` before deploying.
 Existing polls default to 0 to avoid announcing historical results; an admin
 must explicitly opt any existing open poll into end notices after migration.
+
+Poll titles, descriptions, and answer labels use the shared `language` i18n
+table. If the optional `translate` module is enabled and has a Google Cloud
+key, changed text is queued for translation into supported site languages
+after the write commits. Existing polls are not backfilled. Reading a poll
+never calls Google: it uses the stored translation or the original text.
 
 Open design: public and effective/team polls are not yet distinguished or
 weighted. Define who can create each kind and whether vote power is captured

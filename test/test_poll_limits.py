@@ -46,11 +46,14 @@ class PollLimitTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_create_persists_minimum(self):
         method = create.__new__(create)
+        method._env_user = MagicMock()
+        method._env_user.is_staff.return_value = True
         method.param_value = MagicMock(side_effect=lambda key: {
             'choices': ['One', 'Two', 'Three'], 'min_answers': 2, 'max_answers': 3, 'duration_days': 2,
         }[key])
         method.param_val = MagicMock(side_effect=lambda key: {
             'title': 'Question', 'question': 'Details', 'min_answers': '2', 'max_answers': '3',
+            'poll_remind': '2h',
         }[key])
         method.clear_form = MagicMock()
         method.msg = MagicMock()
@@ -69,9 +72,10 @@ class PollLimitTest(unittest.IsolatedAsyncioTestCase):
             await method.form_submitted()
         self.assertEqual('2', model.blank.call_args.args[0]['poll_min_answers'])
         self.assertEqual('3', model.blank.call_args.args[0]['poll_max_answers'])
+        self.assertEqual('2h', model.blank.call_args.args[0]['poll_remind'])
         self.assertIsNotNone(model.blank.call_args.args[0]['poll_starts'])
         self.assertIsNotNone(model.blank.call_args.args[0]['poll_expires'])
-        module.instance.return_value.get_sidebar_polls.cache_clear.assert_called_once()
+        module.instance.return_value.invalidate_sidebar.assert_called_once()
 
     async def test_invalid_bounds_do_not_create_poll(self):
         for minimum, maximum in ((3, 2), (1, 4)):
@@ -147,7 +151,7 @@ class PollLimitTest(unittest.IsolatedAsyncioTestCase):
             'choices': ['One', 'Two'], 'min_answers': 1, 'max_answers': 1, 'duration_days': 3,
         }[key])
         method.param_val = MagicMock(side_effect=lambda key: {
-            'title': 'Paid', 'question': '', 'min_answers': '1', 'max_answers': '1',
+            'title': 'Paid', 'question': '', 'min_answers': '1', 'max_answers': '1', 'poll_remind': '4h',
         }[key])
         method.clear_form = MagicMock()
         method.msg = MagicMock()
@@ -175,11 +179,13 @@ class PollLimitTest(unittest.IsolatedAsyncioTestCase):
         from gdo.date.Time import Time
         from gdo.poll.GDO_Poll import GDO_Poll
         method = create.__new__(create)
+        method._env_user = MagicMock()
+        method._env_user.is_staff.return_value = False
         method.param_value = MagicMock(side_effect=lambda key: {
             'choices': ['One', 'Two'], 'min_answers': 1, 'max_answers': 1, 'duration_days': 2,
         }[key])
         method.param_val = MagicMock(side_effect=lambda key: {
-            'title': 'Next', 'question': '', 'min_answers': '1', 'max_answers': '1',
+            'title': 'Next', 'question': '', 'min_answers': '1', 'max_answers': '1', 'poll_remind': '1m',
         }[key])
         method.clear_form = MagicMock()
         method.msg = MagicMock()
@@ -199,10 +205,29 @@ class PollLimitTest(unittest.IsolatedAsyncioTestCase):
             redirect.return_value.href.return_value = redirect.return_value
             await method.form_submitted()
         inserted = model.blank.call_args.args[0]
+        self.assertNotIn('poll_remind', inserted)  # The model supplies the default.
         self.assertEqual(last.gdo_val.return_value, inserted['poll_starts'])
         self.assertAlmostEqual(2 * Time.ONE_DAY,
                                Time.get_time(inserted['poll_expires']) - Time.get_time(inserted['poll_starts']), delta=1)
         self.assertFalse(method._announce_now)
+
+    def test_only_staff_can_edit_reminder_parameter(self):
+        from gdo.base.ParseArgs import ParseArgs
+        from gdo.form.MethodForm import MethodForm
+
+        for staff, expected in ((True, '2h'), (False, '4h')):
+            with self.subTest(staff=staff):
+                method = create.__new__(create)
+                method._env_user = MagicMock()
+                method._env_user.is_staff.return_value = staff
+                method._parameters = {}
+                method._raw_args = ParseArgs().add_arg('poll_remind', ['2h'])
+                form = MagicMock()
+                with patch('gdo.poll.method.create.module_poll'), patch.object(MethodForm, 'gdo_create_form'):
+                    method.gdo_create_form(form)
+                reminder = next(field for field in form.add_fields.call_args.args if field.get_name() == 'poll_remind')
+                self.assertEqual(staff, reminder.is_writable())
+                self.assertEqual(expected, method.init_parameter(reminder).get_val())
 
     def test_outcomes_render_html_and_text_for_connectors(self):
         from gdo.poll.GDT_PollOutcome import GDT_PollOutcome

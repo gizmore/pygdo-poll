@@ -32,12 +32,13 @@ class GDT_PollOutcome(GDT_Bool):
         total = sum(int(choice._vals['num_votes']) for choice in choices)
         voters = int(choices[0]._vals['total_voters']) if choices else 0
         items = ''.join(
-            f'<li><span>{escape(choice.render_title())}: '
+            f'<li><span>{escape(title)}: '
             f'{escape(choice.render_percent())} '
             f'({escape(t("poll_vote_count", (int(choice._vals["num_votes"]),)))})</span>'
             f'<progress value="{int(choice._vals["num_votes"])}" '
-            f'max="{max(total, 1)}" aria-label="{escape(choice.render_title(), quote=True)}"></progress></li>'
+            f'max="{max(total, 1)}" aria-label="{escape(title, quote=True)}"></progress></li>'
             for choice in choices
+            for title in (choice.render_title(),)
         )
         total_key = 'poll_total_selections' if self._poll.is_multiple_choice() else 'poll_total_votes'
         return (f'<ol class="poll-outcome">{items}</ol><div class="poll-total">'

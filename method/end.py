@@ -34,5 +34,5 @@ class end(Method):
         if not poll:
             return self.err('err_poll_no_active')
         poll.save_val('poll_closed', Time.get_date())
-        module_poll.instance().get_sidebar_polls.cache_clear()
+        module_poll.instance().invalidate_sidebar()
         return self.reply('msg_poll_ended', (poll.render_title(),))

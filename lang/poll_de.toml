@@ -1,1 +1,2 @@
-polls = "Umfragen"
+poll_remind = "Erinnerungsintervall"
+tt_poll_remind = "Wie oft soll der Poll neu angekündigt werden?"

@@ -1,5 +1,7 @@
 from gdo.base.Application import Application
-from gdo.base.Cache import gdo_lru_cache
+from uuid import uuid4
+
+from gdo.base.Cache import Cache, gdo_lru_cache
 from gdo.base.GDO_Module import GDO_Module
 from gdo.base.GDT import GDT
 from gdo.core.GDT_Bool import GDT_Bool
@@ -15,6 +17,11 @@ from gdo.base.GDO import GDO
 
 
 class module_poll(GDO_Module):
+    def gdo_dependencies(self):
+        return ['language']
+
+    def gdo_friendencies(self):
+        return ['translate']
 
     def gdo_classes(self) -> list[type[GDO]]:
         return [
@@ -69,10 +76,10 @@ class module_poll(GDO_Module):
         self.start_next_poll_if_idle()
         now = Time.get_date()
         poll = (GDO_Poll.table().select().where(
-            f"poll_broadcasted IS NULL AND poll_starts <= '{now}' "
+            f"poll_starts <= '{now}' "
             f"AND poll_expires > '{now}' AND poll_closed IS NULL")
                 .order('poll_starts ASC').first().nocache().exec().fetch_object())
-        if poll:
+        if poll and poll.announcement_due(now):
             from gdo.base.IPC import IPC
             await IPC.execute_dog_event('poll.announce', (poll.get_id(),))
             poll.save_val('poll_broadcasted', now)
@@ -114,7 +121,7 @@ class module_poll(GDO_Module):
                          f"poll_expires = DATE_SUB(poll_expires, INTERVAL {delta} SECOND) "
                          f"WHERE poll_closed IS NULL AND poll_starts >= '{starts}' "
                          "AND poll_expires IS NOT NULL")
-                self.get_sidebar_polls.cache_clear()
+                self.invalidate_sidebar()
             db.commit()
         except Exception:
             db.rollback()
@@ -131,12 +138,29 @@ class module_poll(GDO_Module):
                 .text_raw(title).icon('arrow_right')
                 .attr('title', title).attr('data-poll-sidebar-item', '1'))
 
-    @gdo_lru_cache
     def get_sidebar_polls(self) -> tuple[tuple[str, str], ...]:
+        revision = Cache.get('poll-sidebar', 'i18n-revision', '') if Cache.RCACHE is not None else ''
+        return self.sidebar_polls_for_revision(revision)
+
+    @classmethod
+    def invalidate_sidebar(cls):
+        if Application.transaction_depth():
+            Application.defer_after_commit(cls.invalidate_sidebar)
+            return
+        cls.sidebar_polls_for_revision.cache_clear()
+        if Cache.RCACHE is not None:
+            Cache.set('poll-sidebar', 'i18n-revision', uuid4().hex)
+
+    @gdo_lru_cache
+    def sidebar_polls_for_revision(self, revision) -> tuple[tuple[str, str], ...]:
         cut = Time.get_date(Application.TIME - self.cfg_max_age_side_polls())
         result = (GDO_Poll.table().select().
                   order('poll_created DESC').
                   limit(self.cfg_max_side_polls()).
                   where(f"poll_created >= '{cut}'").
                   nocache().exec())
-        return tuple((poll.get_id(), poll.gdo_val('poll_title')) for poll in result)
+        polls = list(result)
+        translations = GDO_Poll.translations_for(polls)
+        return tuple((poll.get_id(), poll.translated(
+            'poll_title', translations=translations.get(poll.translation_object_key(), {}),
+        )) for poll in polls)

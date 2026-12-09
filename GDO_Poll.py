@@ -1,4 +1,3 @@
-from functools import lru_cache
 from datetime import datetime, timezone
 
 from gdo.base.GDT import GDT
@@ -10,15 +9,25 @@ from gdo.core.GDT_Creator import GDT_Creator
 from gdo.core.GDT_Text import GDT_Text
 from gdo.core.GDT_UInt import GDT_UInt
 from gdo.date.GDT_Created import GDT_Created
+from gdo.date.GDT_Duration import GDT_Duration
 from gdo.date.GDT_Timestamp import GDT_Timestamp
+from gdo.language.GDT_I18n import GDT_I18nText
+from gdo.poll.GDT_PollTitle import GDT_PollTitle
+from gdo.poll.PollI18n import PollI18n
 from gdo.ui.GDT_Card import GDT_Card
-from gdo.ui.GDT_Title import GDT_Title
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from gdo.poll.GDO_PollChoice import GDO_PollChoice
 
 
-class GDO_Poll(GDO):
+class GDO_Poll(PollI18n, GDO):
+    I18N_KIND = 'poll'
+    I18N_PK = 'poll_id'
+    I18N_FIELDS = ('poll_title', 'poll_descr')
+
+    @staticmethod
+    def reminder_field() -> GDT_Duration:
+        return GDT_Duration('poll_remind').not_null().initial('4h').min(60).tooltip('tt_poll_remind')
 
     @classmethod
     def active_poll(cls):
@@ -32,12 +41,13 @@ class GDO_Poll(GDO):
     def gdo_columns(self) -> list[GDT]:
         return [
             GDT_AutoInc('poll_id'),
-            GDT_Title('poll_title').maxlen(192).not_null(),
-            GDT_Text('poll_descr').label('description'),
+            GDT_PollTitle('poll_title').maxlen(192).not_null(),
+            GDT_I18nText('poll_descr').label('description'),
             GDT_UInt('poll_min_answers').bytes(1).not_null().initial('1'),
             GDT_UInt('poll_max_answers').bytes(1).not_null().initial('1'),
             GDT_Timestamp('poll_announced'),
             GDT_Timestamp('poll_broadcasted'),
+            self.reminder_field(),
             GDT_Bool('poll_end_pending').not_null().initial('0'),
             GDT_Timestamp('poll_closed'),
             GDT_Timestamp('poll_starts'),
@@ -50,10 +60,10 @@ class GDO_Poll(GDO):
         return GDT_Text.column(self, 'poll_descr')
 
     def render_title(self) -> str:
-        return self.gdo_val('poll_title')
+        return self.translated('poll_title')
 
     def render_descr(self, mode: Mode=Mode.render_html) -> str:
-        return self.get_descr_column().render(mode)
+        return self.get_descr_column().copy_as().val(self.translated('poll_descr')).render(mode)
 
     def get_choices(self) -> list['GDO_PollChoice']:
         from gdo.poll.GDO_PollChoice import GDO_PollChoice
@@ -82,6 +92,10 @@ class GDO_Poll(GDO):
     def utc_timestamp(value: str) -> float:
         return datetime.fromisoformat(value).replace(tzinfo=timezone.utc).timestamp()
 
+    def announcement_due(self, now: str) -> bool:
+        last = self.gdo_val('poll_broadcasted')
+        return not last or self.utc_timestamp(now) - self.utc_timestamp(last) >= self.gdo_value('poll_remind')
+
     def is_active(self) -> bool:
         from gdo.base.Application import Application
         starts = self.gdo_val('poll_starts')
@@ -93,9 +107,10 @@ class GDO_Poll(GDO):
         from gdo.ui.GDT_Link import GDT_Link
         card = GDT_Card().gdo(self)
         card.creator_header()
+        texts = self.translations()
         card.get_content().add_fields(
-            self.column('poll_title'),
-            self.column('poll_descr'),
+            *(self.column(field).copy_as().val(self.translated(field, translations=texts))
+              for field in self.I18N_FIELDS),
             GDT_PollOutcome('poll_outcome').label('outcome').gdo(self),
         )
         card.get_footer().add_field(

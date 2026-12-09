@@ -44,7 +44,7 @@ class PollCreditDatabaseTest(unittest.IsolatedAsyncioTestCase):
             'choices': ['One', 'Two'], 'min_answers': 1, 'max_answers': 1, 'duration_days': 3,
         }[key])
         method.param_val = MagicMock(side_effect=lambda key: {
-            'title': 'Paid', 'question': '', 'min_answers': '1', 'max_answers': '1',
+            'title': 'Paid', 'question': '', 'min_answers': '1', 'max_answers': '1', 'poll_remind': '4h',
         }[key])
         with patch('gdo.poll.method.create.GDO_Poll') as poll, \
              patch('gdo.poll.method.create.module_poll') as module, \

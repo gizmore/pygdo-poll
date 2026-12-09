@@ -1,5 +1,6 @@
 from html import escape
 
+from gdo.base.Application import Application
 from gdo.base.GDT import GDT
 from gdo.base.Logger import Logger
 from gdo.base.Render import Mode
@@ -53,15 +54,16 @@ class mail(MethodCronjob):
             except Exception as error:
                 Logger.error(f'Poll mail delivery failed ({type(error).__name__}).')
 
-    def mail_results(self, poll: GDO_Poll, results: str):
+    def mail_results(self, poll: GDO_Poll, content):
         if not self.mod().cfg_email_new_polls():
             return
         for user in self.get_users():
             try:
                 with Trans(user.get_lang_iso()):
+                    title, results = content(Application.get_lang_iso())
                     message = Mail.from_bot()
-                    message.subject(t('mails_poll_ended', (poll.render_title(),)))
-                    message.body(t('mailb_poll_ended', (escape(user.render_name()), escape(poll.render_title()),
+                    message.subject(t('mails_poll_ended', (title,)))
+                    message.body(t('mailb_poll_ended', (escape(user.render_name()), escape(title),
                                                        escape(results), escape(url('poll', 'show', f'&poll={poll.get_id()}'), quote=True))))
                     message.send_to_user(user)
             except Exception as error:
