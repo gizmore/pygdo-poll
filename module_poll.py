@@ -131,9 +131,9 @@ class module_poll(GDO_Module):
         self.add_sidebar_polls(page)
 
     def add_sidebar_polls(self, page):
-        page._right_bar.add_field(GDT_Link().href(self.href('polls')).text('polls').icon('vote'))
+        page._left_bar.add_field(GDT_Link().href(self.href('polls')).text('polls').icon('vote'))
         for poll_id, title in self.get_sidebar_polls():
-            page._right_bar.add_field(
+            page._left_bar.add_field(
                 GDT_Link().href(self.href('show', f'&poll={poll_id}'))
                 .text_raw(title).icon('arrow_right')
                 .attr('title', title).attr('data-poll-sidebar-item', '1'))
