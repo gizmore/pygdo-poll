@@ -1,3 +1,3 @@
 poll_remind = "Erinnerungsintervall"
 tt_poll_remind = "Wie oft soll der Poll neu angekündigt werden?"
-msg_poll_reminder = "Erinnerung: Umfrage: %s. Noch %s. Stimme ab, z. B. mit **$t$poll %s**."
+msg_poll_reminder = "Erinnerung: Umfrage: %s. Noch %s. Antwortmöglichkeiten: %s. Stimme ab, z. B. mit **$t$poll %s**."

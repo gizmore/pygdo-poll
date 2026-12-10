@@ -46,49 +46,50 @@ class announce(Method):
         return self.param_value('id')
 
     @staticmethod
-    def announcement_html(language, title, detail, example, server, channel=None, *, reminder=False):
-        key = 'msg_poll_reminder' if reminder else 'msg_poll_announce'
+    def announcement_html(language, title, choices, example, server, channel=None, *, time_left=None):
+        key = 'msg_poll_reminder' if time_left is not None else 'msg_poll_announce'
         with Trans.message_context(server, channel):
             template = Trans.tiso2(language, key).replace('$t$', escape(Trans.TRIGGER.get(), quote=False))
             template = Trans.replace_output(template, Mode.render_html)
         # Interpret the translation's markup, not markup in poll titles or choices.
-        return template % tuple(escape(text, quote=False) for text in (title, detail, example))
+        fields = (title, time_left, choices, example) if time_left is not None else (title, choices, example)
+        return template % tuple(escape(text, quote=False) for text in fields)
 
     async def gdo_execute(self) -> GDT:
         if Application.IS_DOG or Application.is_unit_test():
             poll = self.get_poll()
             expires = poll.gdo_val('poll_expires')
-            reminder = bool(expires and poll.gdo_val('poll_broadcasted'))
-            if reminder:
+            remaining = None
+            if expires and poll.gdo_val('poll_broadcasted'):
                 remaining = poll.utc_timestamp(expires) - Application.TIME
                 if remaining <= 0 or poll.gdo_val('poll_closed'):
                     return self.empty()
-            else:
-                choices = poll.get_choices()
+            choices = poll.get_choices()
 
             @cache
             def content(language):
                 with Trans(language):
-                    detail = Time.human_duration(remaining, with_millis=False) if reminder else ', '.join(
+                    labels = ', '.join(
                         f'{i}) {choice.render_title()}' for i, choice in enumerate(choices, 1))
-                    return poll.render_title(), detail
+                    time_left = Time.human_duration(remaining, with_millis=False) if remaining is not None else None
+                    return poll.render_title(), labels, time_left
 
             example = '<choice_id> [<choice_id> ...]' if poll.is_multiple_choice() else '<choice_id>'
             for channel in GDO_Channel.with_setting(self, 'subscribed', '1', '1'):
                 try:
                     language = channel.get_lang_iso()
-                    title, detail = content(language)
-                    text = self.announcement_html(language, title, detail, example, channel.get_server(),
-                                                  channel, reminder=reminder)
+                    title, labels, time_left = content(language)
+                    text = self.announcement_html(language, title, labels, example, channel.get_server(),
+                                                  channel, time_left=time_left)
                     await channel.send(text, Mode.render_html)
                 except Exception as error:
                     Logger.error(f'Poll announcement channel delivery failed ({type(error).__name__}).')
             for user in GDO_User.table().with_settings_result([('msg_polls', '=', '1')]):
                 try:
                     language = user.get_lang_iso()
-                    title, detail = content(language)
+                    title, labels, time_left = content(language)
                     server = user.get_server()
-                    text = self.announcement_html(language, title, detail, example, server, reminder=reminder)
+                    text = self.announcement_html(language, title, labels, example, server, time_left=time_left)
                     message = Message(text, Mode.render_html).env_user(user, True).env_server(server).env_channel(None)
                     await server.get_connector().send_to_user(message.result(text, Mode.render_html))
                 except Exception as error:

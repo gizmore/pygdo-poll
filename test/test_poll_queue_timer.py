@@ -174,7 +174,7 @@ class PollAnnouncementTest(unittest.IsolatedAsyncioTestCase):
             'New Global Poll: Frage. Choices: 1) Ja, 2) Nein. To vote, e.g.: '
             '<b>$poll &lt;choice_id&gt; [&lt;choice_id&gt; ...]</b>.', Mode.render_html)
 
-    async def test_reminder_uses_time_left_and_skips_expired_polls(self):
+    async def test_reminder_uses_localized_choices_and_time_left_and_skips_expired_polls(self):
         from gdo.poll.method.announce import announce
 
         method = announce.__new__(announce)
@@ -184,6 +184,11 @@ class PollAnnouncementTest(unittest.IsolatedAsyncioTestCase):
         method.empty = MagicMock()
         channel = MagicMock(get_trigger=MagicMock(return_value='!'),
                             get_lang_iso=MagicMock(return_value='de'), send=AsyncMock())
+        english = MagicMock(get_trigger=MagicMock(return_value='.'),
+                            get_lang_iso=MagicMock(return_value='en'), send=AsyncMock())
+        yes, no = MagicMock(), MagicMock()
+        yes.render_title.side_effect = lambda: 'Ja & gern' if Application.get_lang_iso() == 'de' else 'Yes & gladly'
+        no.render_title.side_effect = lambda: 'Nein' if Application.get_lang_iso() == 'de' else 'No'
         end = poll.utc_timestamp(expires)
         german = Path(__file__).resolve().parents[1] / 'lang' / 'poll_de.toml'
         with german.open('rb') as file:
@@ -191,17 +196,22 @@ class PollAnnouncementTest(unittest.IsolatedAsyncioTestCase):
         with patch.dict(Trans.CACHE, {'de': translations}), patch.dict(Trans.EN, {'tu_h': 'h'}), \
              patch.object(poll, 'render_title', return_value='<Frage>'), \
              patch.object(poll, 'is_multiple_choice', return_value=False), \
-             patch.object(poll, 'get_choices') as choices, \
+             patch.object(poll, 'get_choices', return_value=[yes, no]) as choices, \
              patch.object(Application, 'IS_DOG', True), patch.object(Application, 'TIME', end - 12 * 3600), \
-             patch('gdo.poll.method.announce.GDO_Channel.with_setting', return_value=[channel]), \
+             patch('gdo.poll.method.announce.GDO_Channel.with_setting', return_value=[channel, english]), \
              patch('gdo.poll.method.announce.GDO_User') as users:
             users.table.return_value.with_settings_result.return_value = []
             await method.gdo_execute()
             with patch.object(Application, 'TIME', end):
                 await method.gdo_execute()
-        choices.assert_not_called()
+        choices.assert_called_once()
         channel.send.assert_awaited_once_with(
-            'Erinnerung: Umfrage: &lt;Frage&gt;. Noch 12h. Stimme ab, z. B. mit <b>!poll &lt;choice_id&gt;</b>.',
+            'Erinnerung: Umfrage: &lt;Frage&gt;. Noch 12h. Antwortmöglichkeiten: 1) Ja &amp; gern, 2) Nein. '
+            'Stimme ab, z. B. mit <b>!poll &lt;choice_id&gt;</b>.',
+            Mode.render_html)
+        english.send.assert_awaited_once_with(
+            'Poll reminder: &lt;Frage&gt;. 12h left. Choices: 1) Yes &amp; gladly, 2) No. '
+            'To vote, e.g.: <b>.poll &lt;choice_id&gt;</b>.',
             Mode.render_html)
 
     def test_vote_hint_survives_connector_rendering_without_interpreting_poll_text(self):
