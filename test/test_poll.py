@@ -28,6 +28,7 @@ class PollTestCase(GDOTestCase):
     async def test_01_cli_poll(self):
         giz = cli_gizmore()
         chan = Bash.get_server().get_or_create_channel('test_poll')
+        giz.save_setting('msg_polls', '1')
         out = cli_plug(giz, '$poll.add --max_answers=2 "Who is major?" "Peter Lustig" "The other guy" "Third option"')
         await IPC.execute_dog_event('poll.announce', ('1',))
         await asyncio.sleep(0.3141)

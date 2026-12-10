@@ -39,8 +39,8 @@ class EndAnnouncementTest(unittest.IsolatedAsyncioTestCase):
             channel.send_text = AsyncMock()
         channels[0].send_text.side_effect = RuntimeError('secret token')
         with patch('gdo.poll.method.announce_end.Application.IS_DOG', True), \
-             patch('gdo.poll.method.announce_end.announce'), \
-             patch('gdo.poll.method.announce_end.GDO_Channel.with_setting', return_value=channels), \
+             patch('gdo.poll.method.announce_end.abbo') as subscription, \
+             patch('gdo.poll.method.announce_end.GDO_Channel.with_setting', return_value=channels) as subscribed, \
              patch('gdo.poll.method.announce_end.GDO_User') as users, \
              patch('gdo.poll.method.announce_end.Trans'), \
              patch('gdo.poll.method.announce_end.Logger.error') as log, \
@@ -48,6 +48,7 @@ class EndAnnouncementTest(unittest.IsolatedAsyncioTestCase):
             users.table.return_value.with_settings_result.return_value = []
             await method.gdo_execute()
         channels[1].send_text.assert_awaited_once_with('msg_poll_end_announce', ('Question', 'Yes: 3'))
+        subscribed.assert_called_once_with(subscription.return_value, 'subscribed', '1', '0')
         self.assertNotIn('secret token', str(log.call_args_list))
         sent_poll, localized = mailer.return_value.mail_results.call_args.args
         self.assertIs(poll, sent_poll)

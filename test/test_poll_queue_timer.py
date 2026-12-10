@@ -129,15 +129,16 @@ class PollAnnouncementTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(2, log.call_count)
         self.assertNotIn('secret token', str(log.call_args_list))
 
-    def test_announcement_is_configurable_but_protected(self):
+    def test_announcement_is_protected_and_channel_is_opt_in(self):
         from gdo.core.GDO_Permission import GDO_Permission
+        from gdo.poll.method.abbo import abbo
         from gdo.poll.method.announce import announce
         self.assertEqual('poll.announce', announce.gdo_trigger())
         method = announce.__new__(announce)
         self.assertEqual(GDO_Permission.CRONJOB, method.gdo_user_permission())
         self.assertTrue(method.gdo_method_hidden())
         with patch('gdo.base.Application.Application.get_mode', return_value=None):
-            self.assertEqual('1', method.gdo_method_config_channel()[0]._initial)
+            self.assertEqual('0', abbo.gdo_method_config_channel()[0]._initial)
 
     async def test_announcement_uses_channel_trigger_and_multiple_choice_example(self):
         from gdo.poll.method.announce import announce
@@ -179,13 +180,15 @@ class PollAnnouncementTest(unittest.IsolatedAsyncioTestCase):
 
         method = announce.__new__(announce)
         expires = '2026-11-24 04:00:00'
-        poll = GDO_Poll().vals({'poll_expires': expires, 'poll_broadcasted': '2026-11-23 12:00:00'})
+        poll = GDO_Poll().vals({'poll_expires': expires, 'poll_broadcasted': '2026-11-23 12:00:00',
+                               'poll_starts': '2026-11-23 12:00:00', 'poll_remind': '4h'})
         method.get_poll = MagicMock(return_value=poll)
         method.empty = MagicMock()
         channel = MagicMock(get_trigger=MagicMock(return_value='!'),
                             get_lang_iso=MagicMock(return_value='de'), send=AsyncMock())
         english = MagicMock(get_trigger=MagicMock(return_value='.'),
                             get_lang_iso=MagicMock(return_value='en'), send=AsyncMock())
+        no_reminders = MagicMock(send=AsyncMock())
         yes, no = MagicMock(), MagicMock()
         yes.render_title.side_effect = lambda: 'Ja & gern' if Application.get_lang_iso() == 'de' else 'Yes & gladly'
         no.render_title.side_effect = lambda: 'Nein' if Application.get_lang_iso() == 'de' else 'No'
@@ -198,13 +201,19 @@ class PollAnnouncementTest(unittest.IsolatedAsyncioTestCase):
              patch.object(poll, 'is_multiple_choice', return_value=False), \
              patch.object(poll, 'get_choices', return_value=[yes, no]) as choices, \
              patch.object(Application, 'IS_DOG', True), patch.object(Application, 'TIME', end - 12 * 3600), \
-             patch('gdo.poll.method.announce.GDO_Channel.with_setting', return_value=[channel, english]), \
+             patch('gdo.poll.method.announce.abbo') as subscription, \
+             patch('gdo.poll.method.announce.GDO_Channel.with_setting',
+                   return_value=[channel, english, no_reminders]) as subscribed, \
              patch('gdo.poll.method.announce.GDO_User') as users:
             users.table.return_value.with_settings_result.return_value = []
+            subscription.return_value.env_channel.side_effect = lambda dest: MagicMock(
+                get_config_channel_value=MagicMock(return_value=0 if dest is no_reminders else 4 * 3600))
             await method.gdo_execute()
             with patch.object(Application, 'TIME', end):
                 await method.gdo_execute()
         choices.assert_called_once()
+        subscribed.assert_called_once_with(subscription.return_value, 'subscribed', '1', '0')
+        no_reminders.send.assert_not_awaited()
         channel.send.assert_awaited_once_with(
             'Erinnerung: Umfrage: &lt;Frage&gt;. Noch 12h. Antwortmöglichkeiten: 1) Ja &amp; gern, 2) Nein. '
             'Stimme ab, z. B. mit <b>!poll &lt;choice_id&gt;</b>.',

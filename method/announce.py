@@ -1,5 +1,6 @@
 from functools import cache
 from html import escape
+from math import ceil
 
 from gdo.base.Application import Application
 from gdo.base.GDT import GDT
@@ -11,10 +12,10 @@ from gdo.base.Trans import Trans
 from gdo.core.GDO_Channel import GDO_Channel
 from gdo.core.GDO_Permission import GDO_Permission
 from gdo.core.GDO_User import GDO_User
-from gdo.core.GDT_Bool import GDT_Bool
 from gdo.core.GDT_Object import GDT_Object
 from gdo.date.Time import Time
 from gdo.poll.GDO_Poll import GDO_Poll
+from gdo.poll.method.abbo import abbo
 
 
 class announce(Method):
@@ -27,19 +28,12 @@ class announce(Method):
         return True
 
     def gdo_user_permission(self) -> str:
-        # The trigger must be registered for channel configuration, but
-        # arbitrary users must not be able to rebroadcast polls.
+        # Arbitrary users must not be able to rebroadcast polls.
         return GDO_Permission.CRONJOB
 
     def gdo_parameters(self) -> list[GDT]:
         return [
             GDT_Object('id').table(GDO_Poll.table()).not_null(),
-        ]
-
-    @classmethod
-    def gdo_method_config_channel(cls) -> list[GDT]:
-        return [
-            GDT_Bool('subscribed').initial('1').not_null(),
         ]
 
     def get_poll(self) -> GDO_Poll:
@@ -55,12 +49,26 @@ class announce(Method):
         fields = (title, time_left, choices, example) if time_left is not None else (title, choices, example)
         return template % tuple(escape(text, quote=False) for text in fields)
 
+    @staticmethod
+    def refresh_due(poll, previous, refresh):
+        if not refresh or refresh <= 0:
+            return False
+        interval = max(1, poll.gdo_value('poll_remind'))
+        # Keep the staff-defined poll cadence: subscriber intervals round up
+        # to whole poll rounds and do not send catch-up messages.
+        cadence = ceil(refresh / interval) * interval
+        last = poll.utc_timestamp(previous)
+        starts = poll.gdo_val('poll_starts') or poll.gdo_val('poll_created')
+        origin = min(poll.utc_timestamp(starts), last) if starts else last
+        return (Application.TIME - origin) // cadence > (last - origin) // cadence
+
     async def gdo_execute(self) -> GDT:
         if Application.IS_DOG or Application.is_unit_test():
             poll = self.get_poll()
             expires = poll.gdo_val('poll_expires')
+            previous = poll.gdo_val('poll_broadcasted') if expires else None
             remaining = None
-            if expires and poll.gdo_val('poll_broadcasted'):
+            if previous:
                 remaining = poll.utc_timestamp(expires) - Application.TIME
                 if remaining <= 0 or poll.gdo_val('poll_closed'):
                     return self.empty()
@@ -75,8 +83,12 @@ class announce(Method):
                     return poll.render_title(), labels, time_left
 
             example = '<choice_id> [<choice_id> ...]' if poll.is_multiple_choice() else '<choice_id>'
-            for channel in GDO_Channel.with_setting(self, 'subscribed', '1', '1'):
+            subscription = abbo()
+            for channel in GDO_Channel.with_setting(subscription, 'subscribed', '1', '0'):
                 try:
+                    if previous and not self.refresh_due(poll, previous,
+                            subscription.env_channel(channel).get_config_channel_value('refresh_duration')):
+                        continue
                     language = channel.get_lang_iso()
                     title, labels, time_left = content(language)
                     text = self.announcement_html(language, title, labels, example, channel.get_server(),
@@ -86,6 +98,9 @@ class announce(Method):
                     Logger.error(f'Poll announcement channel delivery failed ({type(error).__name__}).')
             for user in GDO_User.table().with_settings_result([('msg_polls', '=', '1')]):
                 try:
+                    if previous and not self.refresh_due(poll, previous,
+                            subscription.env_user(user).get_config_user_value('refresh_duration')):
+                        continue
                     language = user.get_lang_iso()
                     title, labels, time_left = content(language)
                     server = user.get_server()

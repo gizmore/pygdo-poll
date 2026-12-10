@@ -16,9 +16,16 @@ zero; when nonzero, creation requires `payment_credits` and atomically debits
 duration × daily price in the creation transaction. Polls are scheduled in
 order, so a queued poll starts after the previous open poll expires. An old
 open poll without an expiry needs to be closed or scheduled before another
-poll can be queued. A Dog timer checks every 10 seconds, announces the active
-poll, and repeats the chat announcement at the poll's `poll_remind` interval
-(default `4h`, minimum `1m`, editable by staff only). A failed call is retried
+poll can be queued. A Dog timer checks every 10 seconds and announces the active
+poll to opted-in destinations. `$poll.abbo [refresh_duration]` subscribes to
+new polls and results (privately for yourself, or in a channel for that whole
+channel, staff only). The default `0` means no reminders; a duration like `8h`
+also enables reminders. `$poll.abbo off` unsubscribes. Channels do not receive
+poll notices until explicitly subscribed with the new command.
+
+Reminder times follow the poll's `poll_remind` interval (default `4h`, minimum
+`1m`, editable by staff). Subscriber intervals are rounded up to whole poll
+reminder rounds. A failed announcement call is retried
 on a later tick. If the Dog is down for an entire poll, that expired poll is not announced. Email
 announcements wait until the start and are not repeated. Migrate the module
 schema and restart Dog when deploying the new fields.
@@ -34,8 +41,8 @@ Votes remain available. The Dog timer moves the waiting queue forward when
 no poll is active, preserving paid durations and order; there is no refund.
 
 End notices are best effort and claimed before delivery (at most once; a crash
-after the claim can lose a notice). They use the existing channel and personal
-poll announcement subscriptions; result mail uses the same email settings as
+after the claim can lose a notice). They use the same channel and personal
+chat subscriptions as new-poll notices; result mail uses the same email settings as
 new poll mail. Migrate the schema to add `poll_end_pending` before deploying.
 Existing polls default to 0 to avoid announcing historical results; an admin
 must explicitly opt any existing open poll into end notices after migration.

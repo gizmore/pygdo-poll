@@ -9,7 +9,7 @@ from gdo.core.GDO_Permission import GDO_Permission
 from gdo.core.GDO_User import GDO_User
 from gdo.core.GDT_Object import GDT_Object
 from gdo.poll.GDO_Poll import GDO_Poll
-from gdo.poll.method.announce import announce
+from gdo.poll.method.abbo import abbo
 
 
 class announce_end(Method):
@@ -36,8 +36,7 @@ class announce_end(Method):
                 return poll.render_title(), ', '.join(
                     f"{choice.render_title()}: {int(choice._vals.get('num_votes') or 0)}" for choice in choices)
 
-        subscriber_method = announce()
-        for channel in GDO_Channel.with_setting(subscriber_method, 'subscribed', '1', '1'):
+        for channel in GDO_Channel.with_setting(abbo(), 'subscribed', '1', '0'):
             try:
                 with Trans(channel.get_lang_iso()):
                     await channel.send_text('msg_poll_end_announce', content(Application.get_lang_iso()))
