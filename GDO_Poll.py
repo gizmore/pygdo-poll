@@ -22,10 +22,6 @@ if TYPE_CHECKING:
 
 
 class GDO_Poll(PollI18n, GDO):
-    I18N_KIND = 'poll'
-    I18N_PK = 'poll_id'
-    I18N_FIELDS = ('poll_title', 'poll_descr')
-
     @staticmethod
     def reminder_field() -> GDT_Duration:
         return GDT_Duration('poll_remind').not_null().initial('4h').min(60).tooltip('tt_poll_remind')

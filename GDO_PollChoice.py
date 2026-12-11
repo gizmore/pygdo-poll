@@ -8,10 +8,6 @@ from gdo.poll.PollI18n import PollI18n
 
 
 class GDO_PollChoice(PollI18n, GDO):
-    I18N_KIND = 'choice'
-    I18N_PK = 'pc_id'
-    I18N_FIELDS = ('pc_text',)
-
     def gdo_columns(self) -> list[GDT]:
         return [
             GDT_AutoInc('pc_id'),

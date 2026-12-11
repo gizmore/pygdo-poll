@@ -105,12 +105,13 @@ class create(MethodForm):
         }
         if self.can_set_reminder():
             values['poll_remind'] = self.param_val('poll_remind')
-        poll = GDO_Poll.blank(values).insert()
-        for choice in choices:
-            GDO_PollChoice.blank({
-                'pc_poll': poll.get_id(),
-                'pc_text': choice,
-            }).insert()
+        with GDO_Poll.batch_created_translations():
+            poll = GDO_Poll.blank(values).insert()
+            for choice in choices:
+                GDO_PollChoice.blank({
+                    'pc_poll': poll.get_id(),
+                    'pc_text': choice,
+                }).insert()
         self.clear_form()
         self.msg('msg_poll_created' if starts <= Application.TIME else 'msg_poll_queued', (Time.get_date(starts),) if starts > Application.TIME else None)
         # await Application.EVENTS.publish('poll.created', poll)
